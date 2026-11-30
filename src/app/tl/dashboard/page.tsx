@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/session';
-import { tlTeam, groupIdsForTL } from '@/lib/groups';
-import { statsForEmployees } from '@/lib/orgMetrics';
-import { query, queryOne } from '@/lib/db';
-import { TLDashboard } from '@/components/TLDashboard';
+import { groupIdsForTL, tlTeam } from '@/lib/groups';
+import { query } from '@/lib/db';
+import { RealtimeDashboard } from '@/components/RealtimeDashboard';
+import AgentStatsTable from '@/components/AgentStatsTable';
+import { TLRecentCalls } from '@/components/TLRecentCalls';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,21 +12,10 @@ export default async function TeamLeadDashboardPage() {
   const user = await getCurrentUser();
   if (!user) redirect('/login');
 
-  // Legacy reporting line + agents of the TL's groups, deduped.
+  // Legacy reporting line + agents of the TL's groups, deduped, and the TL's
+  // group campaigns — used to scope the recent-calls log.
   const employees = await tlTeam(user.id);
   const groupIds = await groupIdsForTL(user.id);
-  const stats = await statsForEmployees(employees.map((e) => e.id));
-
-  let pendingBreaks = 0;
-  if (employees.length > 0) {
-    const ph = employees.map(() => '?').join(',');
-    const row = await queryOne<{ c: number }>(
-      `SELECT COUNT(*) AS c FROM breaks
-        WHERE employee_id IN (${ph}) AND status = 'requested'`,
-      employees.map((e) => e.id),
-    );
-    pendingBreaks = Number(row?.c ?? 0);
-  }
 
   // Today's call log for the TL's people / group campaigns. The page is
   // force-dynamic and ConsoleShell mounts <LiveRefresh scopes=['calls']>,
@@ -63,11 +53,18 @@ export default async function TeamLeadDashboardPage() {
     );
   }
 
+  // Same dashboard the Admin sees, but the data endpoints are scoped to this
+  // TL's agents and their groups' campaigns.
   return (
-    <TLDashboard
-      stats={stats}
-      pendingBreaks={pendingBreaks}
-      recentCalls={recentCalls}
-    />
+    <div className="space-y-6">
+      <RealtimeDashboard endpoint="/api/tl/dashboard-live" />
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold text-gray-900">Agent Report (Today)</h2>
+        <AgentStatsTable endpoint="/api/tl/agent-stats" />
+      </section>
+
+      <TLRecentCalls recentCalls={recentCalls} />
+    </div>
   );
 }

@@ -47,7 +47,11 @@ const ROLE_BADGE: Record<string, string> = {
   employee: 'bg-gray-100 text-gray-600',
 };
 
-export default function AgentStatsTable() {
+export default function AgentStatsTable({
+  endpoint = '/api/admin/agent-stats',
+}: {
+  endpoint?: string;
+} = {}) {
   const [agents, setAgents] = useState<Agent[]>([]);
     const [liveStates, setLiveStates] = useState<Record<number, string>>({});
   useSocketEvent('agents-updated', (list: { id: number; state: string }[]) => {
@@ -65,7 +69,7 @@ export default function AgentStatsTable() {
     if (inFlight.current) return; // a slow response must not stack the 10s polls
     inFlight.current = true;
     try {
-      const res = await fetch('/api/admin/agent-stats', { cache: 'no-store' });
+      const res = await fetch(endpoint, { cache: 'no-store' });
       if (!res.ok) throw new Error('Failed to load stats');
       const data = await res.json();
       setAgents(
@@ -85,7 +89,7 @@ export default function AgentStatsTable() {
       inFlight.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     load();

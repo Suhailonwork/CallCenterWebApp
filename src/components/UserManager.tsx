@@ -292,44 +292,6 @@ export function UserManager() {
               ))}
             </select>
 
-            {needsTeam && (
-              <>
-                <label className="mt-3 block text-sm font-medium text-slate-700">
-                  Team
-                </label>
-                <select
-                  value={teamId}
-                  onChange={(e) => setTeamId(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value={0}>No team</option>
-                  {teams.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-
-                <label className="mt-3 block text-sm font-medium text-slate-700">
-                  Shift
-                </label>
-                <select
-                  value={shiftId}
-                  onChange={(e) => setShiftId(Number(e.target.value))}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value={0}>No shift</option>
-                  {shifts
-                    .filter((s) => s.is_active || s.id === shiftId)
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.start_time}–{s.end_time})
-                      </option>
-                    ))}
-                </select>
-              </>
-            )}
-
             <div className="mt-5 flex gap-2">
               <button
                 onClick={submit}

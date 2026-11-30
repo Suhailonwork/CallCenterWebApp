@@ -181,7 +181,11 @@ function AgentTile({
 
 /* -------------------------------------------------------------- component -- */
 
-export function RealtimeDashboard() {
+export function RealtimeDashboard({
+  endpoint = '/api/admin/dashboard-live',
+}: {
+  endpoint?: string;
+} = {}) {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -190,7 +194,7 @@ export function RealtimeDashboard() {
     if (inFlight.current || (background && document.hidden)) return;
     inFlight.current = true;
     try {
-      const res = await fetch('/api/admin/dashboard-live', { cache: 'no-store' });
+      const res = await fetch(endpoint, { cache: 'no-store' });
       const json = await res.json();
       if (!res.ok) {
         setError(json.error ?? 'Failed to load dashboard');
@@ -203,7 +207,7 @@ export function RealtimeDashboard() {
     } finally {
       inFlight.current = false;
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     load();
