@@ -174,6 +174,25 @@ export class SipPhone {
     }
   }
 
+  /** Enable/disable the local microphone track. Returns the resulting muted state. */
+  setMuted(muted: boolean): boolean {
+    const pc = this.session?.connection as RTCPeerConnection | undefined;
+    if (!pc) return false;
+    pc.getSenders().forEach((s) => {
+      if (s.track && s.track.kind === "audio") {
+        s.track.enabled = !muted;
+      }
+    });
+    return muted;
+  }
+
+  isMuted(): boolean {
+    const pc = this.session?.connection as RTCPeerConnection | undefined;
+    if (!pc) return false;
+    const sender = pc.getSenders().find((s) => s.track && s.track.kind === "audio");
+    return sender?.track ? !sender.track.enabled : false;
+  }
+
   sendDTMF(tone: string) {
     if (this.session && this.session.isEstablished()) {
       try {

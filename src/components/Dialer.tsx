@@ -1124,6 +1124,8 @@ import { toast } from "react-toastify";
 import {
   Phone,
   PhoneOff,
+  Mic,
+  MicOff,
   User,
   Radio,
   CheckCircle2,
@@ -1259,6 +1261,7 @@ export function Dialer() {
   const [sip, setSip] = useState<SipConfig | null>(null);
   const [registered, setRegistered] = useState(false);
   const [callState, setCallState] = useState<CallState>("idle");
+  const [muted, setMuted] = useState(false);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaignsLoaded, setCampaignsLoaded] = useState(false);
@@ -1358,6 +1361,8 @@ export function Dialer() {
     if (s === "in-call" && metaRef.current && metaRef.current.answeredAt === null) {
       metaRef.current.answeredAt = Date.now();
     }
+    // A fresh call always starts with the mic live; clear any leftover mute.
+    if (s === "idle" || s === "ended" || s === "connecting") setMuted(false);
   }, []);
 
   const handleCallEnded = useCallback(
@@ -1815,6 +1820,12 @@ export function Dialer() {
 
   function onHangup() { phoneRef.current?.hangup(); }
 
+  function toggleMute() {
+    const next = !muted;
+    phoneRef.current?.setMuted(next);
+    setMuted(next);
+  }
+
   function manualCall() {
     if (manualNumber.trim()) {
       startCall(manualNumber.trim(), null, campaignRef.current?.id ?? null, null);
@@ -2171,6 +2182,21 @@ export function Dialer() {
             {metaRef.current?.phoneNumber || manualNumber || "—"}
           </span>
           <span className="font-mono text-sm font-semibold tabular-nums">{fmt(elapsed)}</span>
+          <button
+            onClick={toggleMute}
+            disabled={callState !== "in-call"}
+            aria-pressed={muted}
+            title={muted ? "Unmute microphone" : "Mute microphone"}
+            className={
+              "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-30 " +
+              (muted
+                ? "bg-amber-500 text-white hover:bg-amber-600"
+                : "bg-slate-700 text-white hover:bg-slate-600")
+            }
+          >
+            {muted ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3" />}
+            {muted ? "Unmute" : "Mute"}
+          </button>
           <button
             onClick={onHangup}
             disabled={!inCall}
