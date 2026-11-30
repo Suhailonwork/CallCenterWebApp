@@ -1,6 +1,13 @@
 import { authenticate, isError, ok, fail } from '@/lib/api';
-import { query, queryOne } from '@/lib/db';
+import { query, queryOne, pool } from '@/lib/db';
 import { tlOwnsCampaign } from '@/lib/groups';
+import { finalizeLead } from '@/lib/leadWriter';
+import { logAudit } from '@/lib/audit';
+import {
+  DISPOSITION_ACTION,
+  parseDispositionRules,
+  resolveDisposition,
+} from '@/lib/dispositionRules';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,4 +86,89 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   ]);
 
   return ok({ lead, calls, events });
+}
+
+/**
+ * PATCH /api/admin/leads/:id — re-disposition one lead directly, from the
+ * Admin or TL customer search. The chosen code is resolved against the
+ * campaign's disposition rules and applied through finalizeLead, exactly as an
+ * agent wrap-up would: the lead lands on the disposition's resting status, its
+ * redial (or close / DNC) is scheduled, and the change is audit-logged. No
+ * call-history row is written — this is a manual correction, not a call.
+ */
+export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+  const u = await authenticate(['admin', 'tl']);
+  if (isError(u)) return u;
+
+  const leadId = Number(params.id);
+  if (!Number.isInteger(leadId) || leadId <= 0) return fail('Invalid lead id');
+
+  const body = await req.json().catch(() => ({} as any));
+  const code = String(body?.code ?? '').trim();
+  const reason = body?.reason != null ? String(body.reason).trim() : null;
+  const followUpAtRaw = body?.followUpAt ? String(body.followUpAt).trim() : '';
+  if (!code) return fail('A disposition code is required');
+
+  const lead = await queryOne<{ campaign_id: number }>(
+    'SELECT campaign_id FROM csv_data WHERE id = ?',
+    [leadId],
+  );
+  if (!lead) return fail('Contact not found', 404);
+
+  // RBAC: a TL may only re-disposition leads of campaigns inside their groups.
+  if (u.role === 'tl' && !(await tlOwnsCampaign(u.id, Number(lead.campaign_id)))) {
+    return fail('Campaign is not in your group', 403);
+  }
+
+  const camp = await queryOne<{ disposition_rules: unknown }>(
+    'SELECT disposition_rules FROM campaigns WHERE id = ?',
+    [lead.campaign_id],
+  );
+  const rule = resolveDisposition({
+    code,
+    reason,
+    overrides: parseDispositionRules(camp?.disposition_rules),
+  });
+  if (!rule) return fail('Unknown disposition code');
+
+  // A closing/DNC disposition can never also book a callback.
+  const closes =
+    rule.action === DISPOSITION_ACTION.CLOSE || rule.action === DISPOSITION_ACTION.DNC;
+  const followUpAt = !closes && followUpAtRaw ? followUpAtRaw.replace('T', ' ') : null;
+  if (rule.requires_followup && !followUpAt) {
+    return fail(`"${rule.code}" needs a follow-up date and time`);
+  }
+
+  const plan = await finalizeLead(pool, {
+    leadId,
+    status: rule.status ?? 'CONNECTED',
+    disposition: rule.code,
+    dispositionRule: rule,
+    followUpAt: followUpAt ?? undefined,
+    release: true,
+  });
+  if (!plan) return fail('Contact not found', 404);
+
+  await logAudit({
+    userId: u.id,
+    action: 'lead.disposition',
+    entity: 'csv_data',
+    entityId: leadId,
+    details: {
+      code: rule.code,
+      reason: rule.reason,
+      status: plan.status,
+      willRetry: plan.willRetry,
+      nextRetryAt: plan.nextRetryAt,
+    },
+  });
+
+  return ok({
+    id: leadId,
+    disposition: rule.code,
+    reason: rule.reason,
+    status: plan.status,
+    willRetry: plan.willRetry,
+    nextRetryAt: plan.nextRetryAt,
+  });
 }

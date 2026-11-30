@@ -17,6 +17,7 @@ export default async function AdminLayout({
       userName={user.name}
       nav={[
         { href: '/admin/dashboard', label: 'Dashboard' },
+        { href: '/admin/search', label: 'Customer Search' },
         { href: '/admin/users', label: 'Users & Teams' },
         { href: '/admin/groups', label: 'Groups' },
         { href: '/admin/campaigns', label: 'Campaigns' },
